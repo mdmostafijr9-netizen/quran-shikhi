@@ -44,16 +44,18 @@ export const WhyChooseUs: React.FC = () => {
   return (
     <section id="why-us" className="py-20 bg-white border-t border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center mb-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center mb-16">
           {/* Visual Showcase */}
-          <div className="lg:col-span-5 relative order-2 lg:order-1">
+          <div className="lg:col-span-6 relative order-2 lg:order-1">
             <div className="rounded-3xl overflow-hidden shadow-2xl border-4 border-slate-100 bg-white">
-              <img
-                src="/src/assets/images/feature_kids_certified_mentor_1793806765025.jpg"
-                alt="অভিজ্ঞ শিক্ষিকা হাসিমুখে ছোট ছাত্রীকে আরবি উচ্চারণ পড়াচ্ছেন"
-                referrerPolicy="no-referrer"
-                className="w-full h-auto object-cover"
-              />
+              <div className="w-full aspect-video bg-emerald-50/40 overflow-hidden">
+                <img
+                  src="https://res.cloudinary.com/vgmdtwb8/image/upload/v1796312486/WhatsApp_Image_2026-12-03_at_8.36.12_PM.jpg"
+                  alt="স্নেহ ও ভালোবাসা দিয়ে কুরআনের আলো ছড়ানো - কুরআন শিখি একাডেমি"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              </div>
               <div className="p-6 bg-gradient-to-r from-emerald-800 to-teal-900 text-white rounded-b-2xl">
                 <p className="text-xs sm:text-sm text-emerald-200 font-bold uppercase tracking-wide">আমাদের মূল নীতি</p>
                 <h4 className="text-xl font-bold mt-1">
@@ -67,7 +69,7 @@ export const WhyChooseUs: React.FC = () => {
           </div>
 
           {/* Heading & Intro */}
-          <div className="lg:col-span-7 space-y-4 order-1 lg:order-2">
+          <div className="lg:col-span-6 space-y-4 order-1 lg:order-2">
             <div className="inline-flex items-center gap-2 text-sm font-bold text-emerald-800 bg-emerald-50 px-3.5 py-1.5 rounded-full border border-emerald-200">
               অভিভাবকদের কেন প্রথম পছন্দ
             </div>

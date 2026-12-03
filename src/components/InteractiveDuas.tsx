@@ -27,9 +27,9 @@ export const InteractiveDuas: React.FC = () => {
   return (
     <section id="duas" className="py-20 bg-[#F8FAF9] border-t border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Column: Dua Player Card */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-6 space-y-6">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-emerald-900 bg-emerald-100/80 px-4 py-2 rounded-full border border-emerald-200/60">
                 <Heart className="w-4 h-4 fill-emerald-600 text-emerald-600" />
@@ -143,14 +143,16 @@ export const InteractiveDuas: React.FC = () => {
           </div>
 
           {/* Right Column: Visual illustration */}
-          <div className="lg:col-span-5 relative">
+          <div className="lg:col-span-6 relative">
             <div className="relative rounded-3xl overflow-hidden shadow-xl border-4 border-white bg-white">
-              <img
-                src="/src/assets/images/feature_kids_duas_1793806765539.jpg"
-                alt="ছোট সোনামনিরা প্রতিদিনের মাসনূন দু'আ ও হাদিস পড়ছে"
-                referrerPolicy="no-referrer"
-                className="w-full h-auto object-cover"
-              />
+              <div className="w-full aspect-video bg-emerald-50/40 overflow-hidden">
+                <img
+                  src="https://res.cloudinary.com/vgmdtwb8/image/upload/v1796312431/WhatsApp_Image_2026-12-03_at_8.36.00_PM.jpg"
+                  alt="সুন্নত ভিত্তিক আদব ও শিষ্টাচার শিক্ষা - কুরআন শিখি একাডেমি"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              </div>
               <div className="p-6 sm:p-8 bg-white space-y-3.5">
                 <div className="flex items-center gap-2 text-emerald-800 font-extrabold text-lg sm:text-xl font-display">
                   <BookOpen className="w-6 h-6 text-emerald-600" />
