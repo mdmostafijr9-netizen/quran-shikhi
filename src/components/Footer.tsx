@@ -1,9 +1,12 @@
 import React from 'react';
-import { Mail, Phone, Heart } from 'lucide-react';
+import { Mail, Phone, Heart, Settings } from 'lucide-react';
 import { AcademyLogo } from './AcademyLogo';
 import { BkashLogo, NagadLogo, RocketLogo } from './PaymentLogos';
 
-export const Footer: React.FC<{ onOpenBooking: () => void }> = ({ onOpenBooking }) => {
+export const Footer: React.FC<{ onOpenBooking: () => void; onOpenAdmin?: () => void }> = ({
+  onOpenBooking,
+  onOpenAdmin,
+}) => {
   return (
     <footer className="bg-slate-900 text-slate-300 pt-16 pb-12 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -64,6 +67,23 @@ export const Footer: React.FC<{ onOpenBooking: () => void }> = ({ onOpenBooking 
                   +৮৮০ ১৮৫০-১৭২১১৫ (WhatsApp)
                 </a>
               </div>
+              <div className="flex items-center gap-2">
+                <svg
+                  className="w-5 h-5 text-[#1877F2] fill-current shrink-0"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M22.675 0h-21.35c-.732 0-1.325.593-1.325 1.325v21.351c0 .731.593 1.324 1.325 1.324h11.495v-9.294h-3.128v-3.622h3.128v-2.671c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12v9.293h6.116c.73 0 1.323-.593 1.323-1.325v-21.35c0-.732-.593-1.325-1.325-1.325z" />
+                </svg>
+                <a
+                  href="https://www.facebook.com/share/18wLiVhE2B/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-[#60A5FA] transition-colors font-semibold text-white"
+                >
+                  অফিসিয়াল ফেসবুক পেজ (ট্যাপ করুন)
+                </a>
+              </div>
               <div className="pt-2.5 mt-2 border-t border-slate-800/80">
                 <div className="text-xs font-bold text-amber-300 uppercase tracking-wider mb-1">
                   ফি পেমেন্ট নম্বর (Send Money):
@@ -101,9 +121,21 @@ export const Footer: React.FC<{ onOpenBooking: () => void }> = ({ onOpenBooking 
           <div>
             © {new Date().getFullYear()} কুরআন শিখি (Quran Shikhi). সর্বস্বত্ব সংরক্ষিত।
           </div>
-          <div className="flex items-center gap-1 text-slate-400">
-            <span>সোনামনিদের জন্য পরম যত্নে তৈরি</span>
-            <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 inline" />
+          <div className="flex flex-wrap items-center justify-center gap-4 text-slate-400">
+            <div className="flex items-center gap-1">
+              <span>সোনামনিদের জন্য পরম যত্নে তৈরি</span>
+              <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500 inline" />
+            </div>
+            {onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 transition-colors font-bold cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>অ্যাডমিন প্যানেল / লগইন</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

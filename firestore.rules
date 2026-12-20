@@ -1,0 +1,274 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 180 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 4
+        && request.auth.token.email.size() <= 160;
+    }
+
+    function encodeEmailKey(email) {
+      return email.lower()
+        .replace('_', '_u_')
+        .replace('-', '_d_')
+        .replace('\\+', '_p_')
+        .replace('\\.', '_dot_')
+        .replace('@', '_at_');
+    }
+
+    function authEmailKey() {
+      return encodeEmailKey(request.auth.token.email);
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == 'academymarkazulquran@gmail.com';
+    }
+
+    function adminDocPath() {
+      return /databases/$(database)/documents/admins/$(authEmailKey());
+    }
+
+    function hasActiveAdminRecord() {
+      return isVerifiedUser()
+        && exists(adminDocPath())
+        && get(adminDocPath()).data.active == true;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedOwner()
+        || (hasActiveAdminRecord() && get(adminDocPath()).data.role == 'super_admin');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin()
+        || (hasActiveAdminRecord() && get(adminDocPath()).data.role == 'admin');
+    }
+
+    function isAgency() {
+      return hasActiveAdminRecord() && get(adminDocPath()).data.role == 'agency';
+    }
+
+    function isAuthorizedTeam() {
+      return isAdmin() || isAgency();
+    }
+
+    function isValidEmailStr(val) {
+      return val is string
+        && val.size() >= 4
+        && val.size() <= 160
+        && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && isValidEmailStr(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['super_admin', 'admin', 'agency']
+        && data.active is bool
+        && isValidEmailStr(data.addedByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookingBase(data) {
+      return data.refId is string && data.refId.size() >= 4 && data.refId.size() <= 32 && data.refId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.mode in ['enroll', 'trial']
+        && data.status in ['pending', 'contacted', 'verified', 'cancelled']
+        && data.childName is string && data.childName.size() >= 1 && data.childName.size() <= 100
+        && data.childAge is string && data.childAge.size() >= 1 && data.childAge.size() <= 40
+        && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 100
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24
+        && data.teacherGender is string && data.teacherGender.size() >= 1 && data.teacherGender.size() <= 40
+        && data.selectedCourse is string && data.selectedCourse.size() >= 1 && data.selectedCourse.size() <= 140
+        && data.selectedPlan is string && data.selectedPlan.size() >= 1 && data.selectedPlan.size() <= 160
+        && data.admissionFee is string && data.admissionFee.size() <= 40
+        && data.preferredTime is string && data.preferredTime.size() >= 1 && data.preferredTime.size() <= 80
+        && data.note is string && data.note.size() <= 500
+        && data.paymentMethod in ['BKASH', 'NAGAD', 'ROCKET', 'none']
+        && data.senderPhone is string && data.senderPhone.size() <= 40
+        && data.trxId is string && data.trxId.size() <= 64
+        && data.paidAmount is string && data.paidAmount.size() <= 40
+        && data.utmSource is string && data.utmSource.size() <= 80
+        && data.utmMedium is string && data.utmMedium.size() <= 80
+        && data.utmCampaign is string && data.utmCampaign.size() <= 120
+        && data.utmContent is string && data.utmContent.size() <= 120
+        && data.fbclid is string && data.fbclid.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookingCreate(data) {
+      return data.keys().hasAll([
+          'refId', 'mode', 'status', 'childName', 'childAge', 'parentName', 'phone',
+          'teacherGender', 'selectedCourse', 'selectedPlan', 'admissionFee', 'preferredTime',
+          'note', 'paymentMethod', 'senderPhone', 'trxId', 'paidAmount',
+          'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'fbclid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'refId', 'mode', 'status', 'childName', 'childAge', 'parentName', 'phone',
+          'teacherGender', 'selectedCourse', 'selectedPlan', 'admissionFee', 'preferredTime',
+          'note', 'paymentMethod', 'senderPhone', 'trxId', 'paidAmount',
+          'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'fbclid',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidBookingBase(data)
+        && data.status == 'pending'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBookingUpdate(data) {
+      return data.keys().hasAll([
+          'refId', 'mode', 'status', 'childName', 'childAge', 'parentName', 'phone',
+          'teacherGender', 'selectedCourse', 'selectedPlan', 'admissionFee', 'preferredTime',
+          'note', 'paymentMethod', 'senderPhone', 'trxId', 'paidAmount',
+          'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'fbclid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'refId', 'mode', 'status', 'childName', 'childAge', 'parentName', 'phone',
+          'teacherGender', 'selectedCourse', 'selectedPlan', 'admissionFee', 'preferredTime',
+          'note', 'paymentMethod', 'senderPhone', 'trxId', 'paidAmount',
+          'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'fbclid',
+          'adminNote', 'verifiedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && isValidBookingBase(data)
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!('verifiedByEmail' in data) || isValidEmailStr(data.verifiedByEmail))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCampaignLink(data) {
+      return data.keys().hasAll([
+          'label', 'source', 'medium', 'campaign', 'content', 'url',
+          'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'label', 'source', 'medium', 'campaign', 'content', 'url',
+          'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 80
+        && data.medium is string && data.medium.size() <= 80
+        && data.campaign is string && data.campaign.size() >= 1 && data.campaign.size() <= 120
+        && data.content is string && data.content.size() <= 120
+        && data.url is string && data.url.size() >= 10 && data.url.size() <= 500
+        && data.url.matches('^https?://.+')
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && isValidEmailStr(data.createdByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Admins & Agency Role Registry
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser()
+        && isValidId(adminId)
+        && (adminId == authEmailKey() || isAdmin());
+
+      allow list: if isAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && adminId == encodeEmailKey(incoming().email)
+        && incoming().email == incoming().email.lower()
+        && incoming().addedByEmail.lower() == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSuperAdmin()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && existing().email.lower() != 'academymarkazulquran@gmail.com'
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+
+      allow delete: if isSuperAdmin()
+        && isValidId(adminId)
+        && existing().email.lower() != 'academymarkazulquran@gmail.com';
+    }
+
+    // 2. Student Enrollments & Free Trial Bookings (PII Protected)
+    match /bookings/{bookingId} {
+      // Public visitors can submit bookings with strict validation and pending status
+      allow create: if isValidId(bookingId)
+        && isValidBookingCreate(incoming());
+
+      // Strictly restricted to active admins and authorized agency
+      allow get: if isAuthorizedTeam() && isValidId(bookingId);
+      allow list: if isAuthorizedTeam();
+
+      // Only admin / super_admin may verify status or add internal notes
+      allow update: if isAdmin()
+        && isValidId(bookingId)
+        && isValidBookingUpdate(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().refId == existing().refId
+        && incoming().mode == existing().mode
+        && incoming().phone == existing().phone
+        && incoming().trxId == existing().trxId
+        && incoming().paidAmount == existing().paidAmount
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'verifiedByEmail', 'updatedAt'])
+        && (!('verifiedByEmail' in incoming()) || incoming().verifiedByEmail.lower() == request.auth.token.email.lower());
+
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // 3. Saved Agency Campaign Tracking Links
+    match /campaigns/{campaignId} {
+      allow get: if isAuthorizedTeam() && isValidId(campaignId);
+      allow list: if isAuthorizedTeam();
+
+      allow create: if isAuthorizedTeam()
+        && isValidId(campaignId)
+        && isValidCampaignLink(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdByEmail.lower() == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedTeam()
+        && isValidId(campaignId)
+        && isValidCampaignLink(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdByEmail == existing().createdByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'source', 'medium', 'campaign', 'content', 'url', 'updatedAt']);
+
+      allow delete: if isAuthorizedTeam()
+        && isValidId(campaignId)
+        && (isAdmin() || existing().createdByUid == request.auth.uid);
+    }
+  }
+}

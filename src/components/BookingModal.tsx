@@ -24,6 +24,9 @@ import {
   launchRocketApp,
 } from '../utils/paymentLinks';
 import { AdmissionReceiptModal, AdmissionReceiptData } from './AdmissionReceiptModal';
+import { getCampaignAttribution, BOOKINGS_STORAGE_KEY } from '../utils/campaignTracking';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { OperationType, db, handleFirestoreError } from '../lib/firebase';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -192,11 +195,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         ? 'পুরুষ শিক্ষক'
         : 'যেকোনো দক্ষ শিক্ষক';
 
-    const existing = JSON.parse(localStorage.getItem('quran_shikhi_bookings') || '[]');
+    const attribution = getCampaignAttribution();
+    const existing = JSON.parse(localStorage.getItem(BOOKINGS_STORAGE_KEY) || '[]');
     const newBooking = {
       id: Date.now(),
       refId: ref,
       mode,
+      status: 'pending' as const,
       childName,
       childAge,
       parentName,
@@ -212,9 +217,50 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       trxId: mode === 'enroll' ? trxId.trim().toUpperCase() : 'FREE-TRIAL',
       paidAmount: mode === 'enroll' ? `${customAmount} টাকা` : '০ টাকা (ফ্রি ট্রায়াল)',
       createdAt: new Date().toISOString(),
+      utmSource: attribution?.utmSource || '',
+      utmMedium: attribution?.utmMedium || '',
+      utmCampaign: attribution?.utmCampaign || '',
+      utmContent: attribution?.utmContent || '',
+      fbclid: attribution?.fbclid || '',
     };
 
-    localStorage.setItem('quran_shikhi_bookings', JSON.stringify([newBooking, ...existing]));
+    localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify([newBooking, ...existing]));
+
+    // Save to Firestore for real-time Admin & Agency dashboard access
+    const firestorePayload = {
+      refId: ref.slice(0, 32),
+      mode,
+      status: 'pending' as const,
+      childName: childName.trim().slice(0, 100),
+      childAge: childAge.trim().slice(0, 40),
+      parentName: parentName.trim().slice(0, 100),
+      phone: phone.trim().slice(0, 24),
+      teacherGender: teacherLabel.slice(0, 40),
+      selectedCourse: selectedCourse.trim().slice(0, 140),
+      selectedPlan: (mode === 'enroll' ? selectedPlan : 'ফ্রি ট্রায়াল ক্লাস').slice(0, 160),
+      admissionFee: (mode === 'enroll' ? `${ADMISSION_FEE} টাকা` : '০ টাকা').slice(0, 40),
+      preferredTime: preferredTime.trim().slice(0, 80),
+      note: note.trim().slice(0, 500),
+      paymentMethod: mode === 'enroll' ? paymentMethod.toUpperCase() : 'none',
+      senderPhone: (mode === 'enroll' ? senderPhone.trim() : 'N/A (Free Trial)').slice(0, 40),
+      trxId: (mode === 'enroll' ? trxId.trim().toUpperCase() : 'FREE-TRIAL').slice(0, 64),
+      paidAmount: (mode === 'enroll' ? `${customAmount} টাকা` : '০ টাকা (ফ্রি ট্রায়াল)').slice(0, 40),
+      utmSource: (attribution?.utmSource || '').slice(0, 80),
+      utmMedium: (attribution?.utmMedium || '').slice(0, 80),
+      utmCampaign: (attribution?.utmCampaign || '').slice(0, 120),
+      utmContent: (attribution?.utmContent || '').slice(0, 120),
+      fbclid: (attribution?.fbclid || '').slice(0, 200),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    void addDoc(collection(db, 'bookings'), firestorePayload).catch((err) => {
+      try {
+        handleFirestoreError(err, OperationType.CREATE, 'bookings');
+      } catch {
+        // Logged via handleFirestoreError; keep user receipt & WhatsApp flow uninterrupted
+      }
+    });
 
     // Generate Official Receipt Data
     if (mode === 'enroll') {

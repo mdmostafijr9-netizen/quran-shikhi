@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
-import { Menu, X, Download } from 'lucide-react';
+import { Menu, X, Download, ShieldCheck } from 'lucide-react';
 import { AcademyLogo } from './AcademyLogo';
 
 interface NavbarProps {
   onOpenBooking: () => void;
   onOpenInstall: () => void;
+  onOpenAdmin?: () => void;
   activeSection: string;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ onOpenBooking, onOpenInstall, activeSection }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  onOpenBooking,
+  onOpenInstall,
+  onOpenAdmin,
+  activeSection,
+}) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navLinks = [
@@ -74,6 +80,19 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenBooking, onOpenInstall, ac
               <span>ফ্রি ডেমো ক্লাস</span>
               <span className="text-amber-200">★</span>
             </button>
+
+            {/* Admin Panel Button */}
+            {onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="px-3 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:text-emerald-800 bg-slate-100 hover:bg-emerald-50 border border-slate-300 hover:border-emerald-300 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                title="অ্যাডমিন ও এজেন্সি প্যানেল"
+              >
+                <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                <span>অ্যাডমিন</span>
+              </button>
+            )}
           </div>
 
           {/* Mobile menu trigger & Quick App Button */}
@@ -141,6 +160,21 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenBooking, onOpenInstall, ac
             >
               ফ্রি ডেমো ক্লাস বুক করুন (ওয়ান টু ওয়ান লাইভ)
             </button>
+
+            {/* Mobile Admin Panel Button */}
+            {onOpenAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenAdmin();
+                }}
+                className="w-full py-2.5 text-center text-sm font-bold text-slate-800 bg-slate-100 hover:bg-emerald-50 border border-slate-300 rounded-xl flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                <span>অ্যাডমিন ও এজেন্সি প্যানেল</span>
+              </button>
+            )}
           </div>
         </div>
       )}

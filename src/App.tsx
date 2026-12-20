@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { CoursesSection } from './components/CoursesSection';
@@ -19,16 +19,23 @@ import { ParentFAQ } from './components/ParentFAQ';
 import { Footer } from './components/Footer';
 import { BookingModal } from './components/BookingModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
+import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { usePWAInstall } from './hooks/usePWAInstall';
+import { captureCampaignAttribution } from './utils/campaignTracking';
 import { MessageCircle, Download } from 'lucide-react';
 
 export default function App() {
   const { isInstallable, install } = usePWAInstall();
   const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [isPWAInstallOpen, setIsPWAInstallOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [bookingMode, setBookingMode] = useState<'enroll' | 'trial'>('trial');
   const [selectedCourseForBooking, setSelectedCourseForBooking] = useState<string | undefined>(undefined);
   const [selectedPlanForBooking, setSelectedPlanForBooking] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    captureCampaignAttribution();
+  }, []);
 
   const handleOpenBooking = (mode: 'enroll' | 'trial' = 'trial') => {
     setSelectedCourseForBooking(undefined);
@@ -78,6 +85,7 @@ export default function App() {
       <Navbar
         onOpenBooking={() => handleOpenBooking('trial')}
         onOpenInstall={handleOpenAppDownload}
+        onOpenAdmin={() => setIsAdminOpen(true)}
         activeSection=""
       />
 
@@ -123,7 +131,10 @@ export default function App() {
       </main>
 
       {/* Quiet Footer */}
-      <Footer onOpenBooking={() => handleOpenBooking('trial')} />
+      <Footer
+        onOpenBooking={() => handleOpenBooking('trial')}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+      />
 
       {/* Course Enrollment & Free Trial Booking Modal with Digital Admission Receipt */}
       <BookingModal
@@ -138,6 +149,12 @@ export default function App() {
       <PWAInstallModal
         isOpen={isPWAInstallOpen}
         onClose={() => setIsPWAInstallOpen(false)}
+      />
+
+      {/* Local Admin & Campaign Tracking Dashboard Modal */}
+      <AdminDashboardModal
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
       />
 
       {/* Floating Action Buttons on Desktop & Mobile */}
