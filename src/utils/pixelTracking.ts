@@ -136,13 +136,18 @@ export function getActiveTrackingSettings(): TrackingSettings {
 export function trackCustomOrStandard(
   metaEvent: string,
   params?: Record<string, unknown>,
-  gaEventName?: string
+  gaEventName?: string,
+  eventId?: string
 ): void {
   if (typeof window === 'undefined') return;
 
   if (activeSettings.metaPixelEnabled && initializedMetaId && window.fbq) {
-    if (params) {
+    if (params && eventId) {
+      window.fbq('track', metaEvent, params, { eventID: eventId });
+    } else if (params) {
       window.fbq('track', metaEvent, params);
+    } else if (eventId) {
+      window.fbq('track', metaEvent, {}, { eventID: eventId });
     } else {
       window.fbq('track', metaEvent);
     }
@@ -150,6 +155,19 @@ export function trackCustomOrStandard(
 
   if (initializedGaId && window.gtag) {
     window.gtag('event', gaEventName || metaEvent.toLowerCase(), params || {});
+  }
+}
+
+export function trackThankYouPageView(path: string): void {
+  if (typeof window === 'undefined') return;
+  if (activeSettings.metaPixelEnabled && initializedMetaId && window.fbq) {
+    window.fbq('track', 'PageView');
+  }
+  if (initializedGaId && window.gtag) {
+    window.gtag('event', 'page_view', {
+      page_path: path,
+      page_location: window.location.href,
+    });
   }
 }
 
@@ -170,15 +188,17 @@ export function trackInitiateCheckout(contentName: string, value = 300): void {
   );
 }
 
-export function trackLead(courseName: string, childAge?: string): void {
+export function trackLead(courseName: string, childAge?: string, refId?: string): void {
   trackCustomOrStandard(
     'Lead',
     {
       content_name: courseName,
       content_category: 'Free Trial Class',
       age_group: childAge || '',
+      lead_id: refId || '',
     },
-    'generate_lead'
+    'generate_lead',
+    refId ? `lead_${refId}` : undefined
   );
 }
 
@@ -192,7 +212,8 @@ export function trackEnrollmentPurchase(
   trackCustomOrStandard(
     'CompleteRegistration',
     { content_name: courseName, value: safeVal, currency: 'BDT', status: 'submitted' },
-    'sign_up'
+    'sign_up',
+    `reg_${refId}`
   );
   trackCustomOrStandard(
     'Purchase',
@@ -204,7 +225,8 @@ export function trackEnrollmentPurchase(
       payment_method: paymentMethod,
       order_id: refId,
     },
-    'purchase'
+    'purchase',
+    `purchase_${refId}`
   );
 }
 

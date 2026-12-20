@@ -13,7 +13,8 @@ import {
   PhoneCall,
   Printer,
   Smartphone,
-  ExternalLink
+  ExternalLink,
+  Loader2,
 } from 'lucide-react';
 import { kidAudio } from '../utils/audio';
 import { BkashLogo, NagadLogo, RocketLogo } from './PaymentLogos';
@@ -30,6 +31,7 @@ import { OperationType, db, handleFirestoreError } from '../lib/firebase';
 import {
   trackEnrollmentPurchase,
   trackLead,
+  trackThankYouPageView,
   trackWhatsappContact,
 } from '../utils/pixelTracking';
 
@@ -74,7 +76,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
 
   // Submission State
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [cloudSaved, setCloudSaved] = useState<boolean | null>(null);
   const [bookingRefId, setBookingRefId] = useState('');
   const [receiptData, setReceiptData] = useState<AdmissionReceiptData | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
@@ -103,6 +107,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setMode(initialMode);
     }
     setIsSubmitted(false);
+    setCloudSaved(null);
     setShowReceiptModal(false);
     setErrorMsg('');
   }, [preSelectedCourse, preSelectedPlan, initialMode, isOpen]);
@@ -161,9 +166,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }, 4000);
   };
 
-  // Submit Handler
-  const handleSubmit = (e: React.FormEvent) => {
+  // Submit Handler — awaits Firestore save so no order/lead is silently dropped
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
 
     if (!childName.trim()) {
@@ -190,6 +196,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }
     }
 
+    setIsSubmitting(true);
     const ref = `QSA-${Date.now().toString().slice(-6)}`;
     setBookingRefId(ref);
 
@@ -229,7 +236,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       fbclid: attribution?.fbclid || '',
     };
 
-    localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify([newBooking, ...existing]));
+    try {
+      localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify([newBooking, ...existing]));
+    } catch {
+      // Ignore storage quota issues
+    }
 
     // Save to Firestore for real-time Admin & Agency dashboard access
     const firestorePayload = {
@@ -259,13 +270,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       updatedAt: serverTimestamp(),
     };
 
-    void addDoc(collection(db, 'bookings'), firestorePayload).catch((err) => {
+    let savedInCloud = false;
+    try {
+      await addDoc(collection(db, 'bookings'), firestorePayload);
+      savedInCloud = true;
+    } catch (err) {
       try {
         handleFirestoreError(err, OperationType.CREATE, 'bookings');
       } catch {
-        // Logged via handleFirestoreError; keep user receipt & WhatsApp flow uninterrupted
+        // Already logged cleanly via handleFirestoreError
       }
-    });
+    }
+    setCloudSaved(savedInCloud);
 
     // Generate Official Receipt Data
     if (mode === 'enroll') {
@@ -296,20 +312,45 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setShowReceiptModal(true);
     }
 
+    // Push dedicated /thank-you URL so Meta Custom Conversions (URL contains thank-you) work seamlessly
+    const numericPaid = parseInt(String(customAmount).replace(/[^0-9]/g, ''), 10);
+    const thankYouPath =
+      mode === 'enroll'
+        ? `/thank-you?type=enroll&ref=${encodeURIComponent(ref)}&value=${numericPaid || ADMISSION_FEE}`
+        : `/thank-you?type=trial&ref=${encodeURIComponent(ref)}`;
+    try {
+      window.history.pushState({ qsaThankYou: true }, '', thankYouPath);
+    } catch {
+      // Ignore history restrictions in sandboxed previews
+    }
+    trackThankYouPageView(thankYouPath);
+
     // Fire conversion tracking events (Meta Pixel / GA4 if configured)
     if (mode === 'enroll') {
-      const numericPaid = parseInt(String(customAmount).replace(/[^0-9]/g, ''), 10);
       trackEnrollmentPurchase(selectedCourse, numericPaid || ADMISSION_FEE, paymentMethod.toUpperCase(), ref);
     } else {
-      trackLead(selectedCourse, childAge);
+      trackLead(selectedCourse, childAge, ref);
     }
 
     kidAudio.playVictory();
+    setIsSubmitting(false);
     setIsSubmitted(true);
   };
 
+  const restoreRootUrl = () => {
+    try {
+      if (window.location.pathname.includes('thank-you')) {
+        window.history.replaceState({}, '', '/');
+      }
+    } catch {
+      // Ignore history errors
+    }
+  };
+
   const handleReset = () => {
+    restoreRootUrl();
     setIsSubmitted(false);
+    setCloudSaved(null);
     onClose();
   };
 
@@ -348,7 +389,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
         <div className="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-9 shadow-2xl relative max-h-[95vh] overflow-y-auto border-2 border-emerald-100">
           <button
-            onClick={onClose}
+            onClick={handleReset}
             className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-800 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
             aria-label="Close modal"
           >
@@ -827,9 +868,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <div className="pt-2">
                   <button
                     type="submit"
-                    className="w-full py-4 text-base sm:text-lg font-black tracking-wide text-white bg-emerald-600 hover:bg-emerald-700 active:scale-98 rounded-xl shadow-lg hover:shadow-emerald-200 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    disabled={isSubmitting}
+                    className="w-full py-4 text-base sm:text-lg font-black tracking-wide text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-75 active:scale-98 rounded-xl shadow-lg hover:shadow-emerald-200 transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
-                    {mode === 'enroll' ? (
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        <span>অর্ডার সংরক্ষণ হচ্ছে...</span>
+                      </>
+                    ) : mode === 'enroll' ? (
                       <>
                         <CreditCard className="w-5 h-5" />
                         <span>ভর্তি নিশ্চিত করুন ও রসিদ পান</span>
@@ -858,6 +905,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">
                   আলহামদুলিল্লাহ! আপনার আবেদন সফল হয়েছে
                 </h3>
+                {cloudSaved === true && (
+                  <p className="text-xs font-bold text-emerald-700 mt-1.5">
+                    ✓ আপনার আবেদন নিরাপদে আমাদের অনলাইন অ্যাডমিন প্যানেলে সংরক্ষিত হয়েছে
+                  </p>
+                )}
+                {cloudSaved === false && (
+                  <p className="text-xs font-bold text-amber-700 mt-1.5">
+                    ইন্টারনেট সমস্যার কারণে অনলাইনে সেভ হতে দেরি হয়েছে—অনুগ্রহ করে নিচের WhatsApp বাটনে পাঠিয়ে নিশ্চিত করুন।
+                  </p>
+                )}
               </div>
 
               <p className="text-base text-slate-700 leading-relaxed max-w-md mx-auto">
