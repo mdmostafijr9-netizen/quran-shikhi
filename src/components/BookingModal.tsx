@@ -27,6 +27,11 @@ import { AdmissionReceiptModal, AdmissionReceiptData } from './AdmissionReceiptM
 import { getCampaignAttribution, BOOKINGS_STORAGE_KEY } from '../utils/campaignTracking';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { OperationType, db, handleFirestoreError } from '../lib/firebase';
+import {
+  trackEnrollmentPurchase,
+  trackLead,
+  trackWhatsappContact,
+} from '../utils/pixelTracking';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -289,6 +294,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       };
       setReceiptData(generatedReceipt);
       setShowReceiptModal(true);
+    }
+
+    // Fire conversion tracking events (Meta Pixel / GA4 if configured)
+    if (mode === 'enroll') {
+      const numericPaid = parseInt(String(customAmount).replace(/[^0-9]/g, ''), 10);
+      trackEnrollmentPurchase(selectedCourse, numericPaid || ADMISSION_FEE, paymentMethod.toUpperCase(), ref);
+    } else {
+      trackLead(selectedCourse, childAge);
     }
 
     kidAudio.playVictory();
@@ -917,6 +930,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   href={`https://wa.me/88${WHATSAPP_CONTACT_NUMBER}?text=${whatsappMsg}`}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={() => trackWhatsappContact('Booking Confirmation')}
                   className="w-full inline-flex items-center justify-center gap-2 py-4 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-base sm:text-lg rounded-xl shadow-lg transition-colors"
                 >
                   <MessageCircle className="w-6 h-6" />

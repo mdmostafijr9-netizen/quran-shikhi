@@ -270,5 +270,51 @@ service cloud.firestore {
         && isValidId(campaignId)
         && (isAdmin() || existing().createdByUid == request.auth.uid);
     }
+
+    // 4. Site-Wide Public Marketing Pixel & Analytics IDs (strictly validated IDs only, no raw scripts)
+    function isValidTrackingSettings(data) {
+      return data.keys().hasAll([
+          'metaPixelEnabled', 'metaPixelId', 'gaMeasurementId', 'gtmContainerId',
+          'trackWhatsappClicks', 'trackCourseViews', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'metaPixelEnabled', 'metaPixelId', 'gaMeasurementId', 'gtmContainerId',
+          'trackWhatsappClicks', 'trackCourseViews', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.metaPixelEnabled is bool
+        && data.metaPixelId is string && data.metaPixelId.size() <= 24 && data.metaPixelId.matches('^[0-9]*$')
+        && data.gaMeasurementId is string && data.gaMeasurementId.size() <= 24 && data.gaMeasurementId.matches('^(|G-[A-Z0-9]{4,20})$')
+        && data.gtmContainerId is string && data.gtmContainerId.size() <= 24 && data.gtmContainerId.matches('^(|GTM-[A-Z0-9]{4,20})$')
+        && data.trackWhatsappClicks is bool
+        && data.trackCourseViews is bool
+        && isValidEmailStr(data.updatedByEmail)
+        && data.updatedAt is timestamp;
+    }
+
+    match /settings/{settingId} {
+      // Only the non-PII tracking config document may be fetched publicly by visitors
+      allow get: if isValidId(settingId) && settingId == 'tracking';
+      allow list: if false;
+
+      allow create: if isAuthorizedTeam()
+        && isValidId(settingId)
+        && settingId == 'tracking'
+        && isValidTrackingSettings(incoming())
+        && incoming().updatedByEmail.lower() == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedTeam()
+        && isValidId(settingId)
+        && settingId == 'tracking'
+        && isValidTrackingSettings(incoming())
+        && incoming().updatedByEmail.lower() == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'metaPixelEnabled', 'metaPixelId', 'gaMeasurementId', 'gtmContainerId',
+          'trackWhatsappClicks', 'trackCourseViews', 'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow delete: if isSuperAdmin() && isValidId(settingId) && settingId == 'tracking';
+    }
   }
 }

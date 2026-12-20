@@ -22,12 +22,15 @@ import {
   Loader2,
   AlertCircle,
   Save,
+  Activity,
+  Zap,
 } from 'lucide-react';
 import {
   addDoc,
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -49,6 +52,15 @@ import {
   buildCampaignUrl,
   exportBookingsToCsv,
 } from '../utils/campaignTracking';
+import {
+  DEFAULT_TRACKING_SETTINGS,
+  GA4_ID_REGEX,
+  GTM_ID_REGEX,
+  META_PIXEL_REGEX,
+  TrackingSettings,
+  applyTrackingSettings,
+  sendTestPixelEvent,
+} from '../utils/pixelTracking';
 
 interface AdminDashboardModalProps {
   isOpen: boolean;
@@ -111,7 +123,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
     signOut,
   } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'leads' | 'campaign' | 'admins'>('leads');
+  const [activeTab, setActiveTab] = useState<'leads' | 'campaign' | 'pixel' | 'admins'>('leads');
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
@@ -143,6 +155,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
   const [newAdminName, setNewAdminName] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'agency' | 'admin' | 'super_admin'>('agency');
   const [savingAdmin, setSavingAdmin] = useState(false);
+
+  // Pixel & Tracking Settings State
+  const [trackingForm, setTrackingForm] = useState<TrackingSettings>({ ...DEFAULT_TRACKING_SETTINGS });
+  const [trackingLoaded, setTrackingLoaded] = useState(false);
+  const [savingTracking, setSavingTracking] = useState(false);
 
   const showToast = (msg: string, isErr = false) => {
     if (isErr) {
@@ -268,6 +285,99 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
     );
     return unsubscribe;
   }, [isOpen, authReady, user, isAdminOrSuper]);
+
+  // Load Pixel & Tracking settings when modal opens
+  useEffect(() => {
+    if (!isOpen || !authReady || !user || !isAuthorizedTeam) return;
+    const path = 'settings/tracking';
+    getDoc(doc(db, 'settings', 'tracking'))
+      .then((snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          const updatedTs = d.updatedAt?.toDate ? d.updatedAt.toDate().toISOString() : undefined;
+          setTrackingForm({
+            metaPixelEnabled: Boolean(d.metaPixelEnabled),
+            metaPixelId: String(d.metaPixelId || ''),
+            gaMeasurementId: String(d.gaMeasurementId || ''),
+            gtmContainerId: String(d.gtmContainerId || ''),
+            trackWhatsappClicks: d.trackWhatsappClicks !== false,
+            trackCourseViews: d.trackCourseViews !== false,
+            updatedByEmail: d.updatedByEmail ? String(d.updatedByEmail) : undefined,
+            updatedAtIso: updatedTs,
+          });
+        }
+        setTrackingLoaded(true);
+      })
+      .catch((error) => {
+        setTrackingLoaded(true);
+        handleFirestoreError(error, OperationType.GET, path);
+      });
+  }, [isOpen, authReady, user, isAuthorizedTeam]);
+
+  const handleSaveTracking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.email || !isAuthorizedTeam) return;
+
+    const cleanPixelId = trackingForm.metaPixelId.trim();
+    const cleanGaId = trackingForm.gaMeasurementId.trim().toUpperCase();
+    const cleanGtmId = trackingForm.gtmContainerId.trim().toUpperCase();
+
+    if (cleanPixelId && !META_PIXEL_REGEX.test(cleanPixelId)) {
+      showToast('Meta Pixel ID শুধু ১০–২০ সংখ্যার হতে হবে (কোনো অক্ষর বা স্পেস নয়)।', true);
+      return;
+    }
+    if (trackingForm.metaPixelEnabled && !cleanPixelId) {
+      showToast('পিক্সেল চালু করতে আগে সঠিক Meta Pixel ID লিখুন।', true);
+      return;
+    }
+    if (cleanGaId && !GA4_ID_REGEX.test(cleanGaId)) {
+      showToast('GA4 Measurement ID-এর ফরম্যাট সঠিক নয় (উদাহরণ: G-XXXXXXXXXX)।', true);
+      return;
+    }
+    if (cleanGtmId && !GTM_ID_REGEX.test(cleanGtmId)) {
+      showToast('GTM Container ID-এর ফরম্যাট সঠিক নয় (উদাহরণ: GTM-XXXXXXX)।', true);
+      return;
+    }
+
+    setSavingTracking(true);
+    const path = 'settings/tracking';
+    try {
+      await setDoc(doc(db, 'settings', 'tracking'), {
+        metaPixelEnabled: trackingForm.metaPixelEnabled,
+        metaPixelId: cleanPixelId,
+        gaMeasurementId: cleanGaId,
+        gtmContainerId: cleanGtmId,
+        trackWhatsappClicks: trackingForm.trackWhatsappClicks,
+        trackCourseViews: trackingForm.trackCourseViews,
+        updatedByEmail: user.email.trim().toLowerCase(),
+        updatedAt: serverTimestamp(),
+      });
+      const nextSettings: TrackingSettings = {
+        ...trackingForm,
+        metaPixelId: cleanPixelId,
+        gaMeasurementId: cleanGaId,
+        gtmContainerId: cleanGtmId,
+        updatedByEmail: user.email.trim().toLowerCase(),
+        updatedAtIso: new Date().toISOString(),
+      };
+      setTrackingForm(nextSettings);
+      applyTrackingSettings(nextSettings);
+      showToast('পিক্সেল ও ট্র্যাকিং সেটিংস সফলভাবে সেভ ও চালু করা হয়েছে!');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    } finally {
+      setSavingTracking(false);
+    }
+  };
+
+  const handleTestPixel = () => {
+    const ok = sendTestPixelEvent();
+    if (ok) {
+      showToast('টেস্ট ইভেন্ট পাঠানো হয়েছে! Meta Events Manager → Test Events-এ দেখুন।');
+    } else {
+      showToast('আগে সঠিক Pixel ID দিয়ে চালু ও সেভ করুন, তারপর টেস্ট ইভেন্ট পাঠান।', true);
+    }
+  };
 
   const handleSignIn = async () => {
     setAuthError('');
@@ -690,6 +800,21 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                 >
                   <Megaphone className="w-4 h-4" />
                   <span>ক্যাম্পেইন লিংক ({campaigns.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pixel')}
+                  className={`px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                    activeTab === 'pixel'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Activity className="w-4 h-4" />
+                  <span>পিক্সেল ও ট্র্যাকিং</span>
+                  {trackingForm.metaPixelEnabled && trackingForm.metaPixelId && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                  )}
                 </button>
                 {isAdminOrSuper && (
                   <button
@@ -1322,6 +1447,232 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                         );
                       })
                     )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'pixel' && (
+                <div className="space-y-6 max-w-3xl mx-auto">
+                  <form
+                    onSubmit={handleSaveTracking}
+                    className="bg-white rounded-2xl border-2 border-emerald-200 p-5 sm:p-6 space-y-5 shadow-2xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                          <Activity className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="text-base sm:text-lg font-extrabold text-slate-900">
+                            Meta (Facebook) Pixel ও অ্যানালিটিক্স সেটিংস
+                          </h4>
+                          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                            এখানে Pixel ID বসিয়ে সেভ করলেই কোনো কোড বদলানো ছাড়াই পুরো ওয়েবসাইটে স্বয়ংক্রিয়ভাবে ট্র্যাকিং চালু হয়ে যাবে।
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-xs font-extrabold px-3 py-1 rounded-full border ${
+                          trackingForm.metaPixelEnabled && trackingForm.metaPixelId
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {trackingForm.metaPixelEnabled && trackingForm.metaPixelId
+                          ? 'পিক্সেল সক্রিয়'
+                          : 'বন্ধ আছে'}
+                      </span>
+                    </div>
+
+                    {!trackingLoaded ? (
+                      <div className="py-6 text-center text-sm text-slate-500">
+                        <Loader2 className="w-5 h-5 animate-spin inline mr-2 text-emerald-600" />
+                        সেটিংস লোড হচ্ছে...
+                      </div>
+                    ) : (
+                      <>
+                        {/* Enable Toggle */}
+                        <label className="flex items-center justify-between gap-4 p-4 rounded-xl bg-[#F8FAF9] border border-slate-200 cursor-pointer">
+                          <div>
+                            <div className="text-sm font-extrabold text-slate-900">
+                              Meta (Facebook) Pixel চালু করুন
+                            </div>
+                            <div className="text-xs text-slate-600">
+                              চালু থাকলে প্রতিটি ভিজিটর ও কনভার্সন ইভেন্ট আপনার Facebook Events Manager-এ যাবে।
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={trackingForm.metaPixelEnabled}
+                            onChange={(e) =>
+                              setTrackingForm((prev) => ({
+                                ...prev,
+                                metaPixelEnabled: e.target.checked,
+                              }))
+                            }
+                            className="w-5 h-5 accent-emerald-600 cursor-pointer shrink-0"
+                          />
+                        </label>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-bold text-slate-800 mb-1">
+                              Meta (Facebook) Pixel ID / Dataset ID *
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={trackingForm.metaPixelId}
+                              onChange={(e) =>
+                                setTrackingForm((prev) => ({
+                                  ...prev,
+                                  metaPixelId: e.target.value.replace(/[^0-9]/g, '').slice(0, 24),
+                                }))
+                              }
+                              placeholder="যেমন: 1234567890123456"
+                              className="w-full px-3.5 py-2.5 text-sm font-mono font-bold border border-slate-300 rounded-xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 outline-none"
+                            />
+                            <p className="text-[11px] text-slate-500 mt-1">
+                              Meta Events Manager → Data Sources থেকে শুধু সংখ্যার ID-টি কপি করে এখানে বসান।
+                            </p>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-800 mb-1">
+                              Google Analytics 4 ID (ঐচ্ছিক)
+                            </label>
+                            <input
+                              type="text"
+                              value={trackingForm.gaMeasurementId}
+                              onChange={(e) =>
+                                setTrackingForm((prev) => ({
+                                  ...prev,
+                                  gaMeasurementId: e.target.value.trim().toUpperCase().slice(0, 24),
+                                }))
+                              }
+                              placeholder="যেমন: G-ABC123DEF4"
+                              className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl focus:border-emerald-600 outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-slate-800 mb-1">
+                              Google Tag Manager ID (ঐচ্ছিক)
+                            </label>
+                            <input
+                              type="text"
+                              value={trackingForm.gtmContainerId}
+                              onChange={(e) =>
+                                setTrackingForm((prev) => ({
+                                  ...prev,
+                                  gtmContainerId: e.target.value.trim().toUpperCase().slice(0, 24),
+                                }))
+                              }
+                              placeholder="যেমন: GTM-XXXXXXX"
+                              className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-xl focus:border-emerald-600 outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Optional event toggles */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-white cursor-pointer text-xs font-bold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={trackingForm.trackWhatsappClicks}
+                              onChange={(e) =>
+                                setTrackingForm((prev) => ({
+                                  ...prev,
+                                  trackWhatsappClicks: e.target.checked,
+                                }))
+                              }
+                              className="w-4 h-4 accent-emerald-600"
+                            />
+                            <span>WhatsApp ক্লিক ট্র্যাক করুন (Contact)</span>
+                          </label>
+                          <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-white cursor-pointer text-xs font-bold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={trackingForm.trackCourseViews}
+                              onChange={(e) =>
+                                setTrackingForm((prev) => ({
+                                  ...prev,
+                                  trackCourseViews: e.target.checked,
+                                }))
+                              }
+                              className="w-4 h-4 accent-emerald-600"
+                            />
+                            <span>কোর্স নির্বাচন ট্র্যাক করুন (ViewContent)</span>
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 pt-2">
+                          <button
+                            type="submit"
+                            disabled={savingTracking}
+                            className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black rounded-xl inline-flex items-center gap-2 cursor-pointer shadow-sm"
+                          >
+                            {savingTracking ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Save className="w-4 h-4" />
+                            )}
+                            <span>সেটিংস সেভ ও চালু করুন</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleTestPixel}
+                            className="px-5 py-3 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-sm font-bold rounded-xl inline-flex items-center gap-2 cursor-pointer"
+                          >
+                            <Zap className="w-4 h-4 text-amber-500" />
+                            <span>টেস্ট ইভেন্ট পাঠান</span>
+                          </button>
+                        </div>
+
+                        {trackingForm.updatedByEmail && (
+                          <div className="text-xs text-slate-500 pt-2 border-t border-slate-100">
+                            সর্বশেষ আপডেট: <strong className="font-mono">{trackingForm.updatedByEmail}</strong>
+                            {trackingForm.updatedAtIso
+                              ? ` · ${new Date(trackingForm.updatedAtIso).toLocaleString('bn-BD')}`
+                              : ''}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </form>
+
+                  {/* Auto-tracked Events Overview */}
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                    <h5 className="text-sm font-extrabold text-slate-900">
+                      যে ইভেন্টগুলো স্বয়ংক্রিয়ভাবে ট্র্যাক হবে:
+                    </h5>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="font-mono font-black text-emerald-800">PageView</span>
+                        <p className="text-slate-600 mt-0.5">যেকোনো ভিজিটর ওয়েবসাইটে ঢুকলেই।</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="font-mono font-black text-emerald-800">ViewContent</span>
+                        <p className="text-slate-600 mt-0.5">যখন কেউ কোনো কোর্স বেছে নেয়।</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="font-mono font-black text-emerald-800">InitiateCheckout</span>
+                        <p className="text-slate-600 mt-0.5">ভর্তি ফরম ও পেমেন্ট উইন্ডো খুললে।</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="font-mono font-black text-emerald-800">Lead</span>
+                        <p className="text-slate-600 mt-0.5">ফ্রি ট্রায়াল ক্লাস ফরম সাবমিট করলে।</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="font-mono font-black text-emerald-800">Purchase + CompleteRegistration</span>
+                        <p className="text-slate-600 mt-0.5">ভর্তি ফি (৳৩০০ বা সম্পূর্ণ প্যাকেজ) সাবমিট করলে BDT ভ্যালুসহ।</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="font-mono font-black text-emerald-800">Contact</span>
+                        <p className="text-slate-600 mt-0.5">WhatsApp বাটনে ক্লিক করলে।</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}

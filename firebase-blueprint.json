@@ -290,6 +290,63 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "TrackingSettings": {
+      "title": "TrackingSettings",
+      "description": "Public client-side marketing pixel and analytics IDs (no secrets, strictly validated IDs only).",
+      "type": "object",
+      "properties": {
+        "metaPixelEnabled": {
+          "type": "boolean",
+          "description": "Whether Meta (Facebook) Pixel is active."
+        },
+        "metaPixelId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9]*$",
+          "description": "Numeric Meta Pixel ID."
+        },
+        "gaMeasurementId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^(|G-[A-Z0-9]{4,20})$",
+          "description": "Optional GA4 Measurement ID."
+        },
+        "gtmContainerId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^(|GTM-[A-Z0-9]{4,20})$",
+          "description": "Optional Google Tag Manager Container ID."
+        },
+        "trackWhatsappClicks": {
+          "type": "boolean",
+          "description": "Track WhatsApp clicks as Contact events."
+        },
+        "trackCourseViews": {
+          "type": "boolean",
+          "description": "Track course selection as ViewContent events."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Email of the admin or agency member who last updated tracking settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "metaPixelEnabled",
+        "metaPixelId",
+        "gaMeasurementId",
+        "gtmContainerId",
+        "trackWhatsappClicks",
+        "trackCourseViews",
+        "updatedByEmail",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -304,6 +361,10 @@
     "/campaigns/{campaignId}": {
       "schema": { "$ref": "#/entities/CampaignLink" },
       "description": "Saved UTM campaign tracking links shared between academy admins and marketing agency."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/TrackingSettings" },
+      "description": "Public site-wide tracking settings (strictly doc 'tracking'). Public get allowed; write restricted to active admin/agency."
     }
   }
 }

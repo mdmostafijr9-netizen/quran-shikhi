@@ -2,6 +2,7 @@ import React from 'react';
 import { Mail, Phone, Heart, Settings } from 'lucide-react';
 import { AcademyLogo } from './AcademyLogo';
 import { BkashLogo, NagadLogo, RocketLogo } from './PaymentLogos';
+import { trackWhatsappContact } from '../utils/pixelTracking';
 
 export const Footer: React.FC<{ onOpenBooking: () => void; onOpenAdmin?: () => void }> = ({
   onOpenBooking,
@@ -62,6 +63,7 @@ export const Footer: React.FC<{ onOpenBooking: () => void; onOpenAdmin?: () => v
                   href="https://wa.me/8801850172115"
                   target="_blank"
                   rel="noreferrer"
+                  onClick={() => trackWhatsappContact('Footer')}
                   className="hover:text-emerald-400 transition-colors font-medium"
                 >
                   +৮৮০ ১৮৫০-১৭২১১৫ (WhatsApp)

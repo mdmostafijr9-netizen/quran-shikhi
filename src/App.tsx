@@ -22,6 +22,14 @@ import { PWAInstallModal } from './components/PWAInstallModal';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { captureCampaignAttribution } from './utils/campaignTracking';
+import {
+  applyTrackingSettings,
+  trackInitiateCheckout,
+  trackViewContent,
+  trackWhatsappContact,
+} from './utils/pixelTracking';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from './lib/firebase';
 import { MessageCircle, Download } from 'lucide-react';
 
 export default function App() {
@@ -35,6 +43,25 @@ export default function App() {
 
   useEffect(() => {
     captureCampaignAttribution();
+
+    // Load public marketing tracking IDs (Meta Pixel / GA4 / GTM) once on startup
+    getDoc(doc(db, 'settings', 'tracking'))
+      .then((snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          applyTrackingSettings({
+            metaPixelEnabled: Boolean(d.metaPixelEnabled),
+            metaPixelId: String(d.metaPixelId || ''),
+            gaMeasurementId: String(d.gaMeasurementId || ''),
+            gtmContainerId: String(d.gtmContainerId || ''),
+            trackWhatsappClicks: d.trackWhatsappClicks !== false,
+            trackCourseViews: d.trackCourseViews !== false,
+          });
+        }
+      })
+      .catch(() => {
+        // Non-fatal: site works normally even if tracking settings are not set yet
+      });
   }, []);
 
   const handleOpenBooking = (mode: 'enroll' | 'trial' = 'trial') => {
@@ -42,6 +69,9 @@ export default function App() {
     setSelectedPlanForBooking(undefined);
     setBookingMode(mode);
     setIsBookingOpen(true);
+    if (mode === 'enroll') {
+      trackInitiateCheckout('General Enrollment', 300);
+    }
   };
 
   const handleSelectCourse = (courseTitle: string, mode: 'enroll' | 'trial' = 'enroll') => {
@@ -49,12 +79,17 @@ export default function App() {
     setSelectedPlanForBooking(undefined);
     setBookingMode(mode);
     setIsBookingOpen(true);
+    trackViewContent(courseTitle, 'Course');
+    if (mode === 'enroll') {
+      trackInitiateCheckout(courseTitle, 300);
+    }
   };
 
   const handleSelectPlan = (planName: string, mode: 'enroll' | 'trial' = 'enroll') => {
     setSelectedPlanForBooking(planName);
     setBookingMode(mode);
     setIsBookingOpen(true);
+    trackInitiateCheckout(planName, 300);
   };
 
   const handleJumpToCourses = () => {
@@ -174,6 +209,7 @@ export default function App() {
           href="https://wa.me/8801850172115?text=%E0%A6%86%E0%A6%B8%E0%A6%B8%E0%A6%BE%E0%A6%B2%E0%A6%BE%E0%A6%AE%E0%A7%81%20%E0%A6%86%E0%A6%B2%E0%A6%BE%E0%A6%87%E0%A6%95%E0%A7%81%E0%A6%AE%E0%A5%A4%20%E0%A6%95%E0%A7%81%E0%A6%B0%E0%A6%86%E0%A6%A8%20%E0%A6%B6%E0%A6%BF%E0%A6%96%E0%A6%BF%20%E0%A6%8F%E0%A6%95%E0%A6%BE%E0%A6%A1%E0%A7%87%E0%A6%AE%E0%A6%BF%E0%A6%A4%E0%A7%87%20%E0%A6%AD%E0%A6%B0%E0%A7%8D%E0%A6%A4%E0%A6%BF%20%E0%A6%93%20%E0%A6%AB%E0%A7%8D%E0%A6%B0%E0%A6%BF%20%E0%A6%A1%E0%A7%87%E0%A6%AE%E0%A7%8B%20%E0%A6%95%E0%A7%8D%E0%A6%B2%E0%A6%BE%E0%A6%B8%20%E0%A6%B8%E0%A6%AE%E0%A7%8D%E0%A6%AA%E0%A6%B0%E0%A7%8D%E0%A6%95%E0%A7%87%20%E0%A6%9C%E0%A6%BE%E0%A6%A8%E0%A6%A4%E0%A7%87%20%E0%A6%9A%E0%A6%BE%E0%A6%87%E0%A5%A4"
           target="_blank"
           rel="noreferrer"
+          onClick={() => trackWhatsappContact('Floating Button')}
           className="bg-emerald-600 hover:bg-emerald-700 text-white p-3.5 sm:px-4 sm:py-3 rounded-full sm:rounded-2xl shadow-xl flex items-center gap-2 transition-transform hover:scale-105"
           title="WhatsApp এ সরাসরি কথা বলুন"
         >
