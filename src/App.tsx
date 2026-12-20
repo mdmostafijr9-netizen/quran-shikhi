@@ -44,14 +44,16 @@ export default function App() {
   useEffect(() => {
     captureCampaignAttribution();
 
+    // Ensure default Meta Pixel ID is active immediately on startup
     // Load public marketing tracking IDs (Meta Pixel / GA4 / GTM) once on startup
     getDoc(doc(db, 'settings', 'tracking'))
       .then((snap) => {
         if (snap.exists()) {
           const d = snap.data();
+          const savedPixelId = String(d.metaPixelId || '').trim();
           applyTrackingSettings({
-            metaPixelEnabled: Boolean(d.metaPixelEnabled),
-            metaPixelId: String(d.metaPixelId || ''),
+            metaPixelEnabled: savedPixelId ? Boolean(d.metaPixelEnabled) : true,
+            metaPixelId: savedPixelId || '1510516794319969',
             gaMeasurementId: String(d.gaMeasurementId || ''),
             gtmContainerId: String(d.gtmContainerId || ''),
             trackWhatsappClicks: d.trackWhatsappClicks !== false,
@@ -60,7 +62,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Non-fatal: site works normally even if tracking settings are not set yet
+        // Non-fatal: built-in Pixel ID remains active even if Firestore settings are not created yet
       });
   }, []);
 

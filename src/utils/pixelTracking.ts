@@ -9,9 +9,11 @@ export interface TrackingSettings {
   updatedAtIso?: string;
 }
 
+export const DEFAULT_META_PIXEL_ID = '1510516794319969';
+
 export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
-  metaPixelEnabled: false,
-  metaPixelId: '',
+  metaPixelEnabled: true,
+  metaPixelId: DEFAULT_META_PIXEL_ID,
   gaMeasurementId: '',
   gtmContainerId: '',
   trackWhatsappClicks: true,
@@ -35,19 +37,31 @@ declare global {
   interface Window {
     fbq?: FbqFunction;
     _fbq?: FbqFunction;
+    __qsaInitializedMetaId?: string;
     dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
   }
 }
 
 let activeSettings: TrackingSettings = { ...DEFAULT_TRACKING_SETTINGS };
-let initializedMetaId = '';
+let initializedMetaId =
+  typeof window !== 'undefined' && window.__qsaInitializedMetaId
+    ? window.__qsaInitializedMetaId
+    : '';
 let initializedGaId = '';
 let initializedGtmId = '';
 
+function getEffectiveMetaId(): string {
+  if (initializedMetaId) return initializedMetaId;
+  if (typeof window !== 'undefined' && window.__qsaInitializedMetaId) {
+    initializedMetaId = window.__qsaInitializedMetaId;
+  }
+  return initializedMetaId;
+}
+
 function loadMetaPixelScript(pixelId: string) {
   if (typeof window === 'undefined' || !META_PIXEL_REGEX.test(pixelId)) return;
-  if (initializedMetaId === pixelId && window.fbq) return;
+  if (getEffectiveMetaId() === pixelId && window.fbq) return;
 
   if (!window.fbq) {
     const n = function (...args: unknown[]) {
@@ -72,6 +86,7 @@ function loadMetaPixelScript(pixelId: string) {
 
   window.fbq('init', pixelId);
   initializedMetaId = pixelId;
+  window.__qsaInitializedMetaId = pixelId;
   window.fbq('track', 'PageView');
 }
 
@@ -141,7 +156,7 @@ export function trackCustomOrStandard(
 ): void {
   if (typeof window === 'undefined') return;
 
-  if (activeSettings.metaPixelEnabled && initializedMetaId && window.fbq) {
+  if (activeSettings.metaPixelEnabled && getEffectiveMetaId() && window.fbq) {
     if (params && eventId) {
       window.fbq('track', metaEvent, params, { eventID: eventId });
     } else if (params) {
@@ -160,7 +175,7 @@ export function trackCustomOrStandard(
 
 export function trackThankYouPageView(path: string): void {
   if (typeof window === 'undefined') return;
-  if (activeSettings.metaPixelEnabled && initializedMetaId && window.fbq) {
+  if (activeSettings.metaPixelEnabled && getEffectiveMetaId() && window.fbq) {
     window.fbq('track', 'PageView');
   }
   if (initializedGaId && window.gtag) {
@@ -242,7 +257,7 @@ export function trackWhatsappContact(locationLabel = 'Website'): void {
 export function sendTestPixelEvent(): boolean {
   if (typeof window === 'undefined') return false;
   let sent = false;
-  if (activeSettings.metaPixelEnabled && initializedMetaId && window.fbq) {
+  if (activeSettings.metaPixelEnabled && getEffectiveMetaId() && window.fbq) {
     window.fbq('trackCustom', 'QuranShikhiTestEvent', {
       source: 'admin_panel',
       timestamp: new Date().toISOString(),

@@ -295,9 +295,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
         if (snap.exists()) {
           const d = snap.data();
           const updatedTs = d.updatedAt?.toDate ? d.updatedAt.toDate().toISOString() : undefined;
+          const savedPixelId = String(d.metaPixelId || '').trim();
           setTrackingForm({
-            metaPixelEnabled: Boolean(d.metaPixelEnabled),
-            metaPixelId: String(d.metaPixelId || ''),
+            metaPixelEnabled: savedPixelId ? Boolean(d.metaPixelEnabled) : DEFAULT_TRACKING_SETTINGS.metaPixelEnabled,
+            metaPixelId: savedPixelId || DEFAULT_TRACKING_SETTINGS.metaPixelId,
             gaMeasurementId: String(d.gaMeasurementId || ''),
             gtmContainerId: String(d.gtmContainerId || ''),
             trackWhatsappClicks: d.trackWhatsappClicks !== false,
